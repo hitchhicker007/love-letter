@@ -5,8 +5,14 @@
 <script>
   // DEBUG: on for local files and localhost, off on GitHub Pages.
   // Set to true to force preview anywhere, or false to test the real lock.
-  const DEBUG = location.protocol === 'file:' ||
-    ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  // const DEBUG = location.protocol === 'file:' ||
+  //   ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+
+  const DEBUG = true;
+
+  // Put song.mp3 next to index.html, or change this relative path.
+  const MUSIC_FILE = './song.mp4'; // Set to '' for a silent letter.
+  const MUSIC_VOLUME = 0.35; // From 0 to 1 on browsers with software volume control.
 
   // PHOTO SETTINGS — replace these paths or add more, one per line.
   // Paths are relative to this HTML file. Match uppercase/lowercase exactly.
@@ -28,7 +34,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f9ecd9">
 <meta name="robots" content="noindex, nofollow, noarchive">
-<title>A letter for you ♡</title>
+<title>A letter for Piyu ♡</title>
 <meta name="description" content="A little piece of me to take with you.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ae3046' d='M16 29C-14 8 8-4 16 9C24-4 46 8 16 29Z'/%3E%3C/svg%3E">
 <style>
@@ -120,6 +126,13 @@ main { position:relative; overflow:hidden }
 .sheet time { font:italic 1.15rem var(--serif); color:#825155 }
 .fold { width:44px; height:44px; display:grid; place-items:center; margin-right:-10px; color:#8c3241 }
 .fold svg { width:24px; height:24px }
+#music-toggle {display:flex;align-items:center;justify-content:center;width:54px;height:44px;flex:none;margin-left:auto;color:var(--wine);border-radius:50%}
+#music-toggle svg {width:38px;height:28px}
+#music-toggle .stop-bars,#music-toggle.active .play-triangle {display:none}
+#music-toggle.active .stop-bars {display:inline}
+#music-toggle.active .note {transform-origin:12px 15px; animation:sway 2s ease-in-out infinite alternate}
+@keyframes sway {from{transform:rotate(-6deg)}to{transform:rotate(6deg)}}
+@media(max-width:360px){.sheet time {font-size:1rem} #music-toggle {width:44px}}
 h2 { color:var(--wine); font:clamp(3rem,11vw,4rem)/1.05 var(--script); margin:22px 0 13px }
 .words { font:clamp(1.43rem,5.7vw,1.74rem)/1.33 var(--pen); background:repeating-linear-gradient(transparent 0 calc(1.33em - 1px),#b681751f calc(1.33em - 1px) 1.33em) }
 .words p+p { margin-top:1.33em }
@@ -557,6 +570,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   <svg class="petal"><use href="#petal"/></svg><svg class="petal"><use href="#petal"/></svg><svg class="petal"><use href="#petal"/></svg>
   <svg class="petal"><use href="#petal"/></svg><svg class="petal"><use href="#petal"/></svg><svg class="petal"><use href="#petal"/></svg>
 </div>
+<audio id="soundtrack" preload="none" loop></audio>
 <main>
   <section class="cover" id="cover" aria-label="Your envelope">
     <header class="intro">
@@ -583,7 +597,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <div class="travel">
       <div class="ornament" aria-hidden="true"><svg><use href="#heart"/></svg></div>
       <div id="before">
-        <p>Baby please try again after</p>
+        <p>Until your flight to India</p>
         <div class="digits" role="timer" aria-label="Time until departure">
           <div class="unit"><span id="hours">00</span><small>Hours</small></div>
           <span class="sep" aria-hidden="true">:</span>
@@ -606,6 +620,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <div class="sheet">
       <header>
         <time datetime="2026-12-28">December 28, 2026</time>
+        <button type="button" id="music-toggle" aria-label="Play music" title="Play music" hidden>
+          <svg aria-hidden="true" viewBox="0 0 42 28" fill="currentColor">
+            <g class="note">
+              <path d="M7 20V7l14-3v13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
+              <path d="M7 7l14-3v4L7 11Z"/>
+              <ellipse cx="4.5" cy="20.5" rx="4.1" ry="3" transform="rotate(-22 4.5 20.5)"/>
+              <ellipse cx="18.4" cy="17.5" rx="4.1" ry="3" transform="rotate(-22 18.4 17.5)"/>
+            </g>
+            <path class="stop-bars" d="M29 9h3v11h-3zm6 0h3v11h-3z"/>
+            <path class="play-triangle" d="M30 8l9 6-9 6Z"/>
+          </svg>
+        </button>
         <button class="fold" aria-label="Close letter" type="button"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 6Q15 14 23 23M22 5L5 23"/></svg></button>
       </header>
       <section class="album" id="album" aria-label="Our memories" hidden>
@@ -675,7 +701,42 @@ raciest parthu</p></div>
   })();
   document.addEventListener('visibilitychange', () => updateTime());
   window.addEventListener('pageshow', () => updateTime());
+  const song = byId('soundtrack'), musicButton = byId('music-toggle');
+  function syncMusic() {
+    const active = !song.paused && !song.ended && !song.error;
+    const label = active ? 'Pause music' : 'Play music';
+    musicButton.classList.toggle('active', active);
+    musicButton.setAttribute('aria-label', label);
+    musicButton.title = label;
+    musicButton.hidden = !MUSIC_FILE || !!song.error;
+  }
+  for (const event of ['play', 'playing', 'pause', 'ended', 'error']) {
+    song.addEventListener(event, syncMusic);
+  }
+  async function playMusic() {
+    if (!MUSIC_FILE) return;
+    try {
+      if (!song.hasAttribute('src') || song.error) {
+        song.src = MUSIC_FILE;
+        song.volume = Math.max(0, Math.min(1, MUSIC_VOLUME));
+      }
+      await song.play();
+    } catch {
+      // The letter stays usable without a file. If playback was blocked, allow a manual tap.
+    }
+    syncMusic();
+  }
+  function stopMusic() {
+    song.pause();
+    if (song.readyState > 0) song.currentTime = 0;
+  }
+  musicButton.addEventListener('click', () => {
+    if (song.paused) playMusic();
+    else song.pause();
+  });
+  window.addEventListener('pagehide', () => song.pause());
   function showLetter(reading) {
+    if (!reading || !unlocked()) stopMusic();
     if (reading && !unlocked()) {
       cover.classList.remove('opening');
       updateTime();
@@ -690,6 +751,8 @@ raciest parthu</p></div>
   }
   mail.addEventListener('click', () => {
     if (!unlocked() || mail.disabled || cover.classList.contains('opening')) return;
+    // Start during the actual tap, before the opening animation delay.
+    playMusic();
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return showLetter(true);
     cover.classList.add('opening');
     setTimeout(() => showLetter(true), 1390);
